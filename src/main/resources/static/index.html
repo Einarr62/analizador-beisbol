@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard de Probabilidades Head-to-Head</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background-color: #121214;
+            color: #e1e1e6;
+            margin: 0;
+            padding: 20px;
+        }
+        .dashboard {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        @media (max-width: 768px) { .dashboard { grid-template-columns: 1fr; } }
+        .card {
+            background-color: #202024;
+            padding: 20px;
+            border-radius: 8px;
+            border: 1px solid #323238;
+        }
+        .full-width { grid-column: span 2; }
+        @media (max-width: 768px) { .full-width { grid-column: span 1; } }
+        h3 { color: #00b37e; margin-top: 0; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-size: 14px; color: #c4c4cc; }
+        input, select {
+            width: 100%; padding: 10px; background-color: #121214;
+            border: 1px solid #323238; border-radius: 4px; color: #fff; box-sizing: border-box;
+        }
+        button {
+            width: 100%; padding: 12px; background-color: #00b37e; color: #fff;
+            border: none; border-radius: 4px; font-weight: bold; cursor: pointer; transition: 0.2s;
+        }
+        button:hover { background-color: #00875f; }
+        .vs-container {
+            display: flex; justify-content: space-around; align-items: center; text-align: center; margin-top: 20px;
+        }
+        .team-box { width: 40%; }
+        .team-logo {
+            width: 100px; height: 100px; object-fit: cover; border-radius: 50%;
+            border: 3px solid #323238; background-color: #121214; margin: 0 auto 10px;
+        }
+        .vs-divider { font-size: 24px; font-weight: bold; color: #fba94c; }
+        .stats-box {
+            background-color: #121214; padding: 15px; border-radius: 6px;
+            text-align: center; margin-top: 20px; border: 1px dashed #323238;
+        }
+        .probabilidad-num { font-size: 32px; font-weight: bold; color: #00b37e; }
+    </style>
+</head>
+<body>
+
+<div id="app" class="dashboard">
+
+    <div class="card">
+        <h3>1. Registrar Nuevo Equipo</h3>
+        <div class="form-group">
+            <label>Nombre del Equipo</label>
+            <input type="text" v-model="nuevoEquipo.nombre" placeholder="Ej. Real Madrid">
+        </div>
+        <div class="form-group">
+            <label>URL de la Foto/Logo del Equipo</label>
+            <input type="text" v-model="nuevoEquipo.foto" placeholder="Pega el enlace .png de ESPN aquí">
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>2. Registrar Partido Jugado (Historial)</h3>
+        <div class="form-group">
+            <label>Equipo Local</label>
+            <select v-model="nuevoPartido.equipoA">
+                <option v-for="e in listaEquipos" :value="e.nombre">{{ e.nombre }}</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Equipo Rival</label>
+            <select v-model="nuevoPartido.equipoB">
+                <option v-for="e in listaEquipos" :value="e.nombre" :disabled="e.nombre === nuevoPartido.equipoA">{{ e.nombre }}</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>¿Quién Ganó el Partido?</label>
+            <select v-model="nuevoPartido.ganador">
+                <option :value="nuevoPartido.equipoA" v-if="nuevoPartido.equipoA">Ganó {{ nuevoPartido.equipoA }}</option>
+                <option :value="nuevoPartido.equipoB" v-if="nuevoPartido.equipoB">Ganó {{ nuevoPartido.equipoB }}</option>
+            </select>
+        </div>
+        <button @click="registrarPartido" style="background-color: #fba94c; color: #121214;">Registrar Resultado</button>
+    </div>
+
+    <div class="card full-width">
+        <h3>3. Analizador Frente a Frente (Head-to-Head) & Probabilidad</h3>
+        <div style="display: flex; gap: 20px;">
+            <div style="flex: 1;">
+                <label>Selecciona tu Equipo</label>
+                <select v-model="analisis.local" @change="consultarEnfrentamiento">
+                    <option v-for="e in listaEquipos" :value="e.nombre">{{ e.nombre }}</option>
+                </select>
+            </div>
+            <div style="flex: 1;">
+                <label>Selecciona al Rival</label>
+                <select v-model="analisis.rival" @change="consultarEnfrentamiento">
+                    <option v-for="e in listaEquipos" :value="e.nombre" :disabled="e.nombre === analisis.local">{{ e.nombre }}</option>
+                </select>
+            </div>
+        </div>
+
+        <div v-if="datosVs" class="vs-container">
+            <div class="team-box">
+                <img :src="datosVs.fotoLocal || 'https://via.placeholder.com/100'" class="team-logo">
+                <h4>{{ analisis.local }}</h4>
+                <p>Ganados vs Rival: <strong>{{ datosVs.ganados }}</strong></p>
+            </div>
+
+            <div class="vs-divider">VS</div>
+
+            <div class="team-box">
+                <img :src="datosVs.fotoRival || 'https://via.placeholder.com/100'" class="team-logo">
+                <h4>{{ analisis.rival }}</h4>
+                <p>Ganados vs Local: <strong>{{ datosVs.perdidos }}</strong></p>
+            </div>
+        </div>
+
+        <div v-if="datosVs" class="stats-box">
+            <p>Partidos Totales Registrados entre Ambos: <strong>{{ datosVs.totales }}</strong></p>
+            <p>Probabilidad de que <strong>{{ analisis.local }}</strong> le gane a <strong>{{ analisis.rival }}</strong>:</p>
+            <div class="probabilidad-num">{{ datosVs.probabilidad }}%</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const { createApp, ref, onMounted } = Vue;
+
+    createApp({
+        setup() {
+            const listaEquipos = ref([]);
+            const nuevoEquipo = ref({ nombre: '', foto: '' });
+            const nuevoPartido = ref({ equipoA: '', equipoB: '', ganador: '' });
+            const analisis = ref({ local: '', rival: '' });
+            const datosVs = ref(null);
+
+            // Convertir la imagen subida a Base64 para mandarla a Java
+            const cargarImagen = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    nuevoEquipo.value.foto = event.target.result;
+                };
+                reader.readAsDataURL(file);
+            };
+
+            const cargarLista = async () => {
+                const res = await axios.get('/api/equipos/lista');
+                listaEquipos.value = res.data;
+            };
+
+            const registrarEquipo = async () => {
+                if (!nuevoEquipo.value.nombre) return alert("Pon un nombre");
+                await axios.post('/api/equipos/registrar', nuevoEquipo.value);
+                alert("Equipo registrado");
+                nuevoEquipo.value = { nombre: '', foto: '' };
+                cargarLista();
+            };
+
+            const registrarPartido = async () => {
+                if (!nuevoPartido.value.ganador) return alert("Completa los datos del partido");
+                await axios.post('/api/equipos/registrar-partido', nuevoPartido.value);
+                alert("Partido guardado");
+                nuevoPartido.value = { equipoA: '', equipoB: '', ganador: '' };
+                if (analisis.value.local && analisis.value.rival) consultarEnfrentamiento();
+            };
+
+            const consultarEnfrentamiento = async () => {
+                if (!analisis.value.local || !analisis.value.rival) return;
+                const res = await axios.get(`/api/equipos/vs?local=${analisis.value.local}&rival=${analisis.value.rival}`);
+                datosVs.value = res.data;
+            };
+
+            onMounted(() => {
+                cargarLista();
+            });
+
+            return {
+                listaEquipos, nuevoEquipo, nuevoPartido, analisis, datosVs,
+                cargarImagen, registrarEquipo, registrarPartido, consultarEnfrentamiento
+            };
+        }
+    }).mount('#app');
+</script>
+
+</body>
+</html>S
